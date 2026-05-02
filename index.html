@@ -1,24 +1,23 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>Fluid Cursor</title>
-  <style>
-    html,body{
-      margin:0;
-      height:100%;
-      overflow:hidden;
-      background:black;
-    }
-    canvas{
-      position:fixed;
-      top:0;
-      left:0;
-    }
-  </style>
+<meta charset="UTF-8" />
+<title>Real Fluid</title>
+<style>
+  html,body{
+    margin:0;
+    height:100%;
+    overflow:hidden;
+    background:black;
+  }
+  canvas{
+    width:100%;
+    height:100%;
+    display:block;
+  }
+</style>
 </head>
 <body>
-
 <canvas id="c"></canvas>
 
 <script>
@@ -28,12 +27,12 @@ const gl = canvas.getContext("webgl");
 canvas.width = innerWidth;
 canvas.height = innerHeight;
 
-addEventListener("resize", () => {
+addEventListener("resize", ()=>{
   canvas.width = innerWidth;
   canvas.height = innerHeight;
 });
 
-// minimal shader (real WebGL interaction base)
+// ===== SIMPLE FLUID SHADER =====
 const vertex = `
 attribute vec2 position;
 void main(){
@@ -42,69 +41,98 @@ void main(){
 `;
 
 const fragment = `
-precision mediump float;
+precision highp float;
+
 uniform vec2 resolution;
 uniform vec2 mouse;
 uniform float time;
 
+float hash(vec2 p){
+  return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);
+}
+
+float noise(vec2 p){
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float a = hash(i);
+  float b = hash(i+vec2(1.0,0.0));
+  float c = hash(i+vec2(0.0,1.0));
+  float d = hash(i+vec2(1.0,1.0));
+  vec2 u = f*f*(3.0-2.0*f);
+  return mix(a,b,u.x)+
+         (c-a)*u.y*(1.0-u.x)+
+         (d-b)*u.x*u.y;
+}
+
 void main(){
   vec2 uv = gl_FragCoord.xy / resolution;
+
   float d = distance(uv, mouse);
+
+  float wave = sin(d*20.0 - time*5.0)*0.5+0.5;
+  float n = noise(uv*10.0 + time*0.5);
+
+  vec3 col = vec3(0.0);
+
+  col.r = wave + n*0.5;
+  col.g = 0.2 + n;
+  col.b = 1.0 - wave;
+
   float glow = 0.02 / d;
 
-  vec3 col = vec3(glow * 2.0, glow, glow * 1.5);
+  col += glow;
 
   gl_FragColor = vec4(col,1.0);
 }
 `;
 
-function compile(type, source){
-  const s = gl.createShader(type);
-  gl.shaderSource(s, source);
+function compile(type,src){
+  let s = gl.createShader(type);
+  gl.shaderSource(s,src);
   gl.compileShader(s);
   return s;
 }
 
-const program = gl.createProgram();
-gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
-gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+let program = gl.createProgram();
+gl.attachShader(program, compile(gl.VERTEX_SHADER,vertex));
+gl.attachShader(program, compile(gl.FRAGMENT_SHADER,fragment));
 gl.linkProgram(program);
 gl.useProgram(program);
 
-const buffer = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+let buffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([
  -1,-1, 1,-1, -1,1,
  -1,1, 1,-1, 1,1
-]), gl.STATIC_DRAW);
+]),gl.STATIC_DRAW);
 
-const pos = gl.getAttribLocation(program,"position");
+let pos = gl.getAttribLocation(program,"position");
 gl.enableVertexAttribArray(pos);
 gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
 
-const mouseLoc = gl.getUniformLocation(program,"mouse");
-const resLoc = gl.getUniformLocation(program,"resolution");
-const timeLoc = gl.getUniformLocation(program,"time");
+let mouseLoc = gl.getUniformLocation(program,"mouse");
+let resLoc = gl.getUniformLocation(program,"resolution");
+let timeLoc = gl.getUniformLocation(program,"time");
 
 let mouse = {x:0.5,y:0.5};
 
-addEventListener("mousemove", e=>{
+addEventListener("mousemove",e=>{
   mouse.x = e.clientX / innerWidth;
   mouse.y = 1 - e.clientY / innerHeight;
 });
 
-function draw(t){
+function render(t){
   gl.viewport(0,0,canvas.width,canvas.height);
 
-  gl.uniform2f(mouseLoc, mouse.x, mouse.y);
-  gl.uniform2f(resLoc, canvas.width, canvas.height);
-  gl.uniform1f(timeLoc, t*0.001);
+  gl.uniform2f(mouseLoc,mouse.x,mouse.y);
+  gl.uniform2f(resLoc,canvas.width,canvas.height);
+  gl.uniform1f(timeLoc,t*0.001);
 
   gl.drawArrays(gl.TRIANGLES,0,6);
 
-  requestAnimationFrame(draw);
+  requestAnimationFrame(render);
 }
-draw();
+render();
 </script>
 
 </body>
